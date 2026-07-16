@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🍆 NutCount — Maîtrise-toi !</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&family=Nunito+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<!-- Leaflet CSS -->
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- ══ AUTH ══ -->
+<div id="auth">
+  <div class="auth-bg-blobs">
+    <div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div>
+  </div>
+  <div class="auth-card">
+    <div class="auth-mascot">🍆</div>
+    <h1 class="auth-title">NutCount</h1>
+    <p class="auth-sub">Le tracker qui te juge avec bienveillance</p>
+    <div class="pill-tabs">
+      <button class="pill-tab active" id="ptLogin" onclick="switchMode('login')">Connexion</button>
+      <button class="pill-tab" id="ptReg" onclick="switchMode('register')">Inscription</button>
+    </div>
+    <div id="loginBlock" class="auth-form">
+      <div class="fancy-input"><span class="fi-icon">👤</span><input id="loginUsername" type="text" placeholder="Ton pseudo" autocomplete="username"></div>
+      <div class="fancy-input"><span class="fi-icon">🔒</span><input id="loginPassword" type="password" placeholder="Mot de passe" autocomplete="current-password"></div>
+      <button class="btn-primary" id="loginBtn">C'est parti ! →</button>
+    </div>
+    <div id="registerBlock" class="auth-form" style="display:none">
+      <div class="fancy-input"><span class="fi-icon">✏️</span><input id="regUsername" type="text" placeholder="Choisis un pseudo" autocomplete="off"></div>
+      <div class="fancy-input"><span class="fi-icon">🔒</span><input id="regPassword" type="password" placeholder="Mot de passe" autocomplete="new-password"></div>
+      <button class="btn-primary green" id="regBtn">Créer mon compte →</button>
+    </div>
+    <p class="auth-error" id="authError"></p>
+    <p class="auth-legal">Tes données sont en sécurité 🔐 (probablement)</p>
+  </div>
+</div>
+
+<!-- ══ APP ══ -->
+<div id="app" style="display:none">
+
+  <aside class="sidebar">
+    <div class="sb-logo"><span class="sb-logo-em">🍆</span><span class="sb-logo-txt">NutCount</span></div>
+    <nav class="sb-nav">
+      <button class="sn-btn active" data-page="dashboard"><span class="sn-icon">🏠</span><span class="sn-lbl">Accueil</span></button>
+      <button class="sn-btn" data-page="leaderboard"><span class="sn-icon">🏆</span><span class="sn-lbl">Leaderboard</span></button>
+      <button class="sn-btn" data-page="stats"><span class="sn-icon">📊</span><span class="sn-lbl">Stats</span></button>
+      <button class="sn-btn" data-page="timeline"><span class="sn-icon">📜</span><span class="sn-lbl">Journal</span></button>
+      <button class="sn-btn" data-page="profil"><span class="sn-icon">👥</span><span class="sn-lbl">Agents</span></button>
+    </nav>
+    <div class="sb-geo" id="sbGeo">
+      <span class="sbg-dot" id="sbGeoDot">●</span>
+      <span class="sbg-label" id="sbGeoLabel">Géoloc...</span>
+    </div>
+    <div class="sb-user">
+      <div class="sb-avatar">😎</div>
+      <div class="sb-user-info">
+        <div class="sb-username" id="sbUsername">—</div>
+        <div class="sb-streak-mini">🔥 <span id="sbStreakMini">0</span>j</div>
+      </div>
+      <button class="sb-quit" onclick="deconnexion()" title="Déconnexion">↩</button>
+    </div>
+  </aside>
+
+  <main class="main-content">
+
+    <!-- ══ ACCUEIL ══ -->
+    <div id="page-dashboard" class="page active">
+      <div class="hero-bar">
+        <div class="hero-stat hero-streak">
+          <div class="hs-icon">🔥</div>
+          <div class="hs-body">
+            <div class="hs-num" id="heroStreak">0</div>
+            <div class="hs-label">jours sans incident</div>
+            <div class="hs-sub">Record : <strong id="heroRecord">—</strong> jours</div>
+          </div>
+        </div>
+        <button class="hero-add-btn" id="openPopup">
+          <span class="hab-icon">💦</span>
+          <span class="hab-label">Logger une session</span>
+        </button>
+        <div class="hero-stat hero-total">
+          <div class="hs-icon">📋</div>
+          <div class="hs-body">
+            <div class="hs-num" id="heroTotal">0</div>
+            <div class="hs-label">sessions au total</div>
+            <div class="hs-sub">Note moy. : <strong id="heroAvg">—</strong></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card obj-strip">
+        <div class="os-left">
+          <div class="os-title">🎯 Objectif de la semaine</div>
+          <div class="os-sub"><span id="objCur">0</span> / <span id="objMax">3</span> sessions cette semaine</div>
+        </div>
+        <div class="os-mid"><div class="os-bar-wrap"><div class="os-bar" id="objBar"></div></div></div>
+        <div class="os-right">
+          <button class="oc-btn" onclick="changeObj(-1)">−</button>
+          <span class="oc-num" id="objVal">3</span>
+          <button class="oc-btn" onclick="changeObj(1)">+</button>
+          <span class="oc-unit">max/sem.</span>
+        </div>
+        <div class="os-emoji" id="objEmoji">😊</div>
+      </div>
+
+      <div class="dash-bottom">
+        <div class="card heatmap-card">
+          <div class="card-section-title">📅 Ton activité — 12 semaines</div>
+          <div id="heatmap" class="heatmap"></div>
+          <div class="hm-legend"><span>0</span><div class="hm-grad"></div><span>🔥</span></div>
+        </div>
+        <div class="card fact-card card-sky">
+          <div class="fc-icon">🎲</div>
+          <div class="fc-title">Stat du jour</div>
+          <div class="fc-text" id="factText">Chargement...</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══ LEADERBOARD ══ -->
+    <div id="page-leaderboard" class="page">
+
+      <div class="card lb-fact card-sky">
+        <span class="fc-icon" style="font-size:1.4rem">🎲</span>
+        <div>
+          <div class="fc-title" style="font-size:.85rem;text-align:left">Stat du jour</div>
+          <div class="fc-text" id="factTextLb" style="text-align:left;font-size:.78rem"></div>
+        </div>
+      </div>
+
+      <div class="card lb-rank-card">
+        <div class="lbr-header">
+          <div class="card-section-title" style="border:none;padding:0">🏆 Classement des agents</div>
+          <div class="lbr-mypos">Ta place : <strong id="myPos">—</strong></div>
+          <select id="triSelect" class="fancy-select" style="max-width:220px">
+            <option value="1">🔢 Moins de sessions</option>
+            <option value="2">🧘 Meilleure abstinence</option>
+            <option value="3">⭐ Meilleures notes</option>
+            <option value="4">⏱ Plus long timing</option>
+          </select>
+        </div>
+        <div class="lb-rank-grid">
+          <div class="lbr-podium" id="podium"></div>
+          <ol id="classement" class="rank-list lb-rank-list"></ol>
+        </div>
+      </div>
+
+      <!-- Carte mondiale Leaflet -->
+      <div class="card lb-map-card">
+        <div class="card-section-title">🌍 Carte mondiale des sessions</div>
+        <div class="map-note">📍 Chaque cercle représente une zone d'activité — taille proportionnelle au nombre de sessions</div>
+        <div id="worldMap" class="world-map"></div>
+        <div class="map-legend-row">
+          <div class="mlr-item"><div class="mlr-circle small"></div><span>1–5 sessions</span></div>
+          <div class="mlr-item"><div class="mlr-circle medium"></div><span>6–20 sessions</span></div>
+          <div class="mlr-item"><div class="mlr-circle large"></div><span>20+ sessions</span></div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- ══ STATS ══ -->
+    <div id="page-stats" class="page">
+      <div class="stats-grid">
+        <div class="card"><div class="card-section-title">🔥 Records persos</div><div class="records-list" id="recordsList"></div></div>
+        <div class="card"><div class="card-section-title">📈 Évolution 7j</div><div id="evoList" class="evo-list"></div></div>
+        <div class="card"><div class="card-section-title">🎯 Stats bizarres</div><div class="weird-grid" id="weirdGrid"></div></div>
+        <div class="card span2"><div class="card-section-title">🏅 Succès</div><div class="ach-grid" id="achGrid"></div></div>
+        <div class="card span2"><div class="card-section-title">📆 Répartition Lun → Dim</div><div class="day-chart" id="dayChart"></div></div>
+        <!-- Mini carte stats -->
+        <div class="card span2">
+          <div class="card-section-title">🌍 Tes sessions dans le monde</div>
+          <div class="map-note">Localisation de tes sessions personnelles</div>
+          <div id="statsMap" class="world-map world-map-sm"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══ JOURNAL ══ -->
+    <div id="page-timeline" class="page">
+      <div class="tl-header">
+        <h2 class="page-title">📜 Journal des sessions</h2>
+        <div class="tl-filters">
+          <button class="tf active" data-f="all">Tout</button>
+          <button class="tf" data-f="7">7 jours</button>
+          <button class="tf" data-f="30">30 jours</button>
+        </div>
+      </div>
+      <div id="timelineList" class="tl-list"></div>
+    </div>
+
+    <!-- ══ AGENTS ══ -->
+    <div id="page-profil" class="page">
+      <div class="profil-grid">
+        <div class="card card-purple my-profil">
+          <div class="mp-avatar">😎</div>
+          <div class="mp-name" id="mpName">—</div>
+          <div class="mp-since" id="mpSince">—</div>
+          <div class="mp-stats">
+            <div class="mps"><div class="mps-v" id="mpTotal">—</div><div class="mps-l">sessions</div></div>
+            <div class="mps"><div class="mps-v" id="mpAvg">—</div><div class="mps-l">note moy.</div></div>
+            <div class="mps"><div class="mps-v" id="mpAbsti">—</div><div class="mps-l">record j.</div></div>
+          </div>
+          <textarea id="avTextarea" class="av-textarea" placeholder="📝 Tes notes secrètes..."></textarea>
+        </div>
+        <div class="card card-white agents-card">
+          <div class="card-section-title">👥 Tous les agents</div>
+          <div id="agentList" class="agent-list"></div>
+        </div>
+      </div>
+
+      <div id="profileModal" class="pmodal">
+        <div class="pmodal-box">
+          <button class="pmodal-close" onclick="closeModal()">✕</button>
+          <div class="pm-avatar" id="pmAvatar">👤</div>
+          <div class="pm-name" id="pmName">—</div>
+          <div class="pm-since" id="pmSince">—</div>
+          <div class="mp-stats">
+            <div class="mps"><div class="mps-v" id="pmTotal">—</div><div class="mps-l">sessions</div></div>
+            <div class="mps"><div class="mps-v" id="pmAvg">—</div><div class="mps-l">note moy.</div></div>
+            <div class="mps"><div class="mps-v" id="pmAbsti">—</div><div class="mps-l">record j.</div></div>
+          </div>
+          <div class="pm-hm-title">Activité récente</div>
+          <div id="pmHeatmap" class="heatmap"></div>
+        </div>
+        <div class="pmodal-overlay" onclick="closeModal()"></div>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<!-- ══ POPUP SESSION ══ -->
+<div id="popup" class="popup-wrap">
+  <div class="popup-box">
+    <button class="popup-x" id="closePopup">✕</button>
+    <div class="popup-em">💦</div>
+    <h2 class="popup-title">Nouvelle session</h2>
+
+    <!-- Indicateur de localisation -->
+    <div class="geo-indicator" id="geoIndicator">
+      <span id="geoIcon">📍</span>
+      <span id="geoStatus">Récupération de ta position...</span>
+    </div>
+
+    <div class="popup-field">
+      <label class="pf-label">Note de la session</label>
+      <div class="star-row" id="starRow">
+        <button class="star" data-v="1">★</button><button class="star" data-v="2">★</button>
+        <button class="star" data-v="3">★</button><button class="star" data-v="4">★</button>
+        <button class="star" data-v="5">★</button>
+      </div>
+      <div class="note-badge" id="noteDisplay">3 / 5</div>
+      <input type="hidden" id="note" value="3">
+    </div>
+    <div class="popup-field">
+      <label class="pf-label">Durée</label>
+      <div class="dur-row">
+        <div class="dur-input-wrap"><input type="number" id="minutes" min="0" max="999" placeholder="0" class="dur-input"><span class="dur-unit">min</span></div>
+        <div class="dur-input-wrap"><input type="number" id="seconds" min="0" max="59" placeholder="0" class="dur-input"><span class="dur-unit">sec</span></div>
+      </div>
+    </div>
+    <div class="popup-field">
+      <label class="pf-label">Commentaire <span class="pf-opt">(optionnel)</span></label>
+      <input type="text" id="comment" class="popup-input" placeholder="Exprime-toi...">
+    </div>
+    <button class="btn-primary" id="addButton">Enregistrer 💦</button>
+    <p class="popup-error" id="addError"></p>
+  </div>
+  <div class="popup-overlay" id="popupOverlay"></div>
+</div>
+
+<!-- Leaflet JS -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

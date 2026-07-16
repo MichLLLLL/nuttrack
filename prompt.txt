@@ -1,0 +1,462 @@
+ça ne marche pas, j'ai l'impression que tu as oublié ce que l'on a fait récemment. Je vais donc te rappeler pour que tu corriges. L'ordre des fichiers est la photo en pièce jointe.
+
+fichier javascript frontend : `app.js` 
+```js
+const API_BASE = "http://localhost:5000/api";
+let token = null;
+
+document.getElementById("registerForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const username = document.getElementById("registerUsername").value;
+    const password = document.getElementById("registerPassword").value;
+
+    try {
+        const response = await fetch(`${API_BASE}/auth/register`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ username, password }),
+        });
+
+        if (response.ok) {
+            alert("Inscription réussie !");
+        } else {
+            const data = await response.json();
+            alert(data.error || "Erreur d'inscription.");
+        }
+    } catch (err) {
+        console.error(err);
+        alert("Erreur de connexion au serveur.");
+    }
+});
+
+document.getElementById("loginForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const username = document.getElementById("loginUsername").value;
+    const password = document.getElementById("loginPassword").value;
+
+    try {
+        const response = await fetch(`${API_BASE}/auth/login`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ username, password }),
+        });
+
+        if (response.ok) {
+            const data = await response.json();
+            token = data.token;
+            document.getElementById("auth").style.display = "none";
+            document.getElementById("app").style.display = "block";
+            loadSessions();
+        } else {
+            const data = await response.json();
+            alert(data.error || "Erreur de connexion.");
+        }
+    } catch (err) {
+        console.error(err);
+        alert("Erreur de connexion au serveur.");
+    }
+});
+
+document.getElementById("addSessionForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const rating = parseInt(document.getElementById("sessionRating").value, 10);
+
+    try {
+        const response = await fetch(`${API_BASE}/sessions`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({ rating }),
+        });
+
+        if (response.ok) {
+            alert("Session ajoutée !");
+            loadSessions();
+        } else {
+            const data = await response.json();
+            alert(data.error || "Erreur lors de l’ajout.");
+        }
+    } catch (err) {
+        console.error(err);
+        alert("Erreur de connexion au serveur.");
+    }
+});
+
+async function loadSessions() {
+    try {
+        const response = await fetch(`${API_BASE}/sessions`, {
+            headers: { Authorization: `Bearer ${token}` },
+        });
+
+        if (response.ok) {
+            const sessions = await response.json();
+            const sessionList = document.getElementById("sessionList");
+            sessionList.innerHTML = "";
+
+            sessions.forEach((session) => {
+                const li = document.createElement("li");
+                li.textContent = `Note : ${session.rating} / 5 - Date : ${new Date(session.date).toLocaleString()}`;
+                sessionList.appendChild(li);
+            });
+        } else {
+            alert("Erreur lors du chargement des sessions.");
+        }
+    } catch (err) {
+        console.error(err);
+        alert("Erreur de connexion au serveur.");
+    }
+}
+
+// Récupérer les éléments du DOM
+const openPopup = document.getElementById('openPopup');
+const closePopup = document.getElementById('closePopup');
+const popup = document.getElementById('popup');
+
+// Ouvrir le popup
+openPopup.addEventListener('click', () => {
+popup.classList.remove('hidden');
+popup.classList.add('show');
+});
+
+// Fermer le popup
+closePopup.addEventListener('click', () => {
+popup.classList.remove('show');
+popup.classList.add('hidden');
+});
+
+document.getElementById("addButton").addEventListener("click", async () => {
+const userId = "user123"; // Exemple d'ID utilisateur (remplacer par un vrai ID utilisateur)
+const rating = parseFloat(document.getElementById("note").value);
+const com = document.getElementById("comment").value;
+const minutes = parseInt(document.getElementById("minutes").value) || 0;
+const seconds = parseInt(document.getElementById("seconds").value) || 0;
+const duration = minutes * 60 * 1000 + seconds * 1000;
+const date = new Date();
+
+const session = {
+userId,
+rating,
+date,
+com,
+duration,
+};
+
+try {
+const response = await fetch("http://localhost:5000/api/sessions", {
+  method: "POST",
+  headers: {
+    "Content-Type": "application/json",
+  },
+  body: JSON.stringify(session),
+});
+
+if (response.ok) {
+  alert("Session ajoutée avec succès !");
+  location.reload(); // Recharge la page pour refléter les modifications
+} else {
+  alert("Échec de l'ajout de la session");
+}
+} catch (error) {
+console.error("Erreur:", error);
+alert("Erreur lors de l'ajout de la session");
+}
+});
+
+```
+
+fichier html : `index.html`
+```html
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Répertoire de Masturbation</title>
+    <link rel="stylesheet" href="styles.css">
+    <script src='https://cdn.plot.ly/plotly-2.35.2.min.js'></script>
+</head>
+<body>
+    <h1>Répertoire de Masturbation</h1>
+
+    <div id="auth">
+        <h2>Inscription / Connexion</h2>
+        <form id="registerForm">
+            <h3>Inscription</h3>
+            <input type="text" id="registerUsername" placeholder="Nom d'utilisateur" required>
+            <input type="text" id="registerPassword" placeholder="Mot de passe" required>
+            <button type="submit">S'inscrire</button>
+        </form>
+
+        <form id="loginForm">
+            <h3>Connexion</h3>
+            <input type="text" id="loginUsername" placeholder="Nom d'utilisateur" required>
+            <input type="text" id="loginPassword" placeholder="Mot de passe" required>
+            <button type="submit">Se connecter</button>
+        </form>
+    </div>
+
+    <div id="app" style="display: none;">
+        <div class="container">
+            <div class="left-section">
+            <h2>Classement des utilisateurs</h2>
+            <p style="width: 33vw;">Votre position : x / total <span style="text-align: center">zob</span></p>
+            <ul>
+                <li>Trier par</li>
+                <ul>
+                <li>- moins de br</li>
+                <li>- plus de br</li>
+                <li>- meilleure note</li>
+                </ul>
+            </ul>
+            <ol>
+                <li>1</li>
+                <li>2</li>
+                <li>3</li>
+                <li>4</li>
+                <li>5</li>
+                <li>6</li>
+                <li>7</li>
+                <li>8</li>
+                <li>9</li>
+                <li>10</li>
+                <li>11</li>
+                <li>12</li>
+                <li>13</li>
+                <li>14</li>
+            </ol>
+            </div>
+            <div class="middle-section">
+            <button id="openPopup">AJOUTER UNE BRANLETTE</button>
+            </div>
+            <div class="right-section">
+            <h2>Vos Statistiques</h2>
+            <p>Nombre total : <span class="stats" id="nb-tt"></span></p>
+            <p>Nombre moyen quotidien : <span class="stats" id="nb-my"></span></p>
+            <p>Votre jour préféré : <span class="stats" id="nb-pref"></span></p>
+            <p>Note moyenne : <span class="stats" id="note-my"></span></p>
+            <h3>Commentaire</h3>
+            <textarea rows="4" cols="30"></textarea>
+            </div>
+        </div>
+        <div id="popup" class="popup">
+            <div class="popup-content">
+            <button class="close" id="closePopup">✖</button>
+            <h2>Note</h2>
+            <div class="note-range">
+                <label for="note">1</label>
+                <input type="range" id="note" name="note" min="1" max="5" step="0.25">
+                <label for="note">5</label>
+            </div>
+
+            <details>
+                <summary>Options</summary>
+                <div class="options">
+                <label for="comment">Commentaire</label>
+                <input type="text" id="comment" name="comment">
+                <label for="duration">Durée</label>
+                <p id="duration"><input type="number" name="minutes" id="minutes" min="0" max="60">:<input type="number" name="seconds" id="seconds" min="0" max="60"></p>
+                </div>
+            </details>
+
+            <button id="addButton" class="add">Ajouter</button>
+            </div>
+        </div>
+
+  <script>
+    
+
+  </script>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
+```
+
+oublie les autres fichiers frontend pour l'instant
+
+models > `Session.js` : 
+```js
+const mongoose = require("mongoose");
+
+const sessionSchema = new mongoose.Schema({
+  userId: { type: mongoose.Schema.Types.ObjectId, required: true, ref: "User" },
+  rating: { type: Number, required: true },
+  date: { type: Date, required: true },
+  com: { type: String },
+  duration: { type: Number } // En millisecondes
+});
+
+module.exports = mongoose.model("Session", sessionSchema);
+```
+
+- `User.js` :
+```js
+const mongoose = require('mongoose');
+const bcrypt = require('bcrypt');
+
+const UserSchema = new mongoose.Schema({
+    username: { type: String, required: true, unique: true },
+    password: { type: String, required: true },
+});
+
+// Hacher le mot de passe avant de sauvegarder
+UserSchema.pre('save', async function (next) {
+    if (!this.isModified('password')) return next();
+    this.password = await bcrypt.hash(this.password, 10);
+    next();
+});
+
+module.exports = mongoose.model('User', UserSchema);```
+
+routes > `auth.js`
+```js
+const express = require('express');
+const jwt = require('jsonwebtoken');
+const User = require('../models/User');
+const bcrypt = require('bcrypt');
+
+const router = express.Router();
+
+// Inscription
+router.post('/register', async (req, res) => {
+    try {
+        const { username, password } = req.body;
+        const user = new User({ username, password });
+        await user.save();
+        res.status(201).json({ message: 'Utilisateur enregistré' });
+    } catch (err) {
+        res.status(500).json({ error: 'Erreur lors de l’inscription' });
+    }
+});
+
+// Connexion
+router.post('/login', async (req, res) => {
+    try {
+        const { username, password } = req.body;
+        const user = await User.findOne({ username });
+        if (!user || !(await bcrypt.compare(password, user.password))) {
+            return res.status(401).json({ error: 'Identifiants incorrects' });
+        }
+        const token = jwt.sign({ userId: user._id }, process.env.JWT_SECRET, { expiresIn: '1h' });
+        res.json({ token });
+    } catch (err) {
+        res.status(500).json({ error: 'Erreur lors de la connexion' });
+    }
+});
+
+module.exports = router;```
+
+- sessions.js
+```js
+const express = require('express');
+const jwt = require('jsonwebtoken');
+const Session = require('../models/Session');
+const User = require('../models/User');
+
+const router = express.Router();
+
+// Middleware d'authentification
+const authenticate = (req, res, next) => {
+    const token = req.headers.authorization?.split(' ')[1];
+    if (!token) return res.status(401).json({ error: 'Token requis' });
+
+    try {
+        const payload = jwt.verify(token, process.env.JWT_SECRET);
+        req.userId = payload.userId;
+        next();
+    } catch {
+        res.status(401).json({ error: 'Token invalide' });
+    }
+};
+
+// Ajouter une session
+router.post('/', authenticate, async (req, res) => {
+    try {
+        const { rating } = req.body;
+        const session = new Session({ userId: req.userId, rating });
+        await session.save();
+        res.status(201).json({ message: 'Session enregistrée' });
+    } catch (err) {
+        res.status(500).json({ error: 'Erreur lors de l’ajout de la session' });
+    }
+});
+
+// Obtenir les sessions de l'utilisateur
+router.get('/', authenticate, async (req, res) => {
+    try {
+        const sessions = await Session.find({ userId: req.userId });
+        res.json(sessions);
+    } catch (err) {
+        res.status(500).json({ error: 'Erreur lors de la récupération des sessions' });
+    }
+});
+
+module.exports = router;```
+
+et enfin server.js, le fichier principal executé par node : 
+```js
+require('dotenv').config();
+const express = require('express');
+const mongoose = require('mongoose');
+const bodyParser = require('body-parser');
+const path = require('path');
+
+const authRoutes = require('./routes/auth');
+const sessionRoutes = require('./routes/sessions');
+
+const app = express();
+app.use(bodyParser.json());
+
+// Connexion à MongoDB
+mongoose.connect(process.env.MONGO_URI, {
+    useNewUrlParser: true,
+    useUnifiedTopology: true,
+}).then(() => console.log('MongoDB connecté'))
+  .catch(err => console.error(err));
+
+// Routes
+app.use('/api/auth', authRoutes);
+app.use('/api/sessions', sessionRoutes);
+
+
+app.use(express.static(path.join(__dirname, 'frontend')));
+
+// Route par défaut pour servir `index.html`
+app.get('*', (req, res) => {
+    res.sendFile(path.join(__dirname, 'frontend', 'index.html'));
+});
+
+// Démarrer le serveur
+const PORT = 5000;
+app.listen(PORT, () => console.log(`Serveur démarré sur le port ${PORT}`));```
+
+Maintenant, corrige ce qui ne va pas de manière à ce que l'utilisation se déroule comme ceci.
+
+D'abord les schemas mongo DB:
+User : username (string, requis), password (string, requis), ip (array, non requis), userId (nombre, unique), av (string, non requis)
+Session : username, userId, rating, date, com, duration 
+
+1ère partie de la page `index.html`
+-Inscription : -envoi du nom d'utilisateur a la db qui le stocke Attention: on ne peut pas utiliser le meme username qu'un autre utilisateur
+-envoi du mot de passe
+-envoi de l'adresse ip, qui est enregistrée dans une propriété ip du schéma utilisateur (un array javascript, une liste). Cet ip premettra de connecter l'utilisateur sans qu'il ait besoin d'écrire son nom d'utilisateur et mdp.
+-création d'un UserID, a ajouter également dans le schéma user : une nombre composer de 10 chiffres aléatoires, inchangeable, et unique, ne peut pas être le meme pour plus d'un user
+
+
+-Connexion :
+-vérification que les identifiants sont corrects, enregistrer l'adresse ip si elle n'est pas dans l'array (nouvel appareil de l'utilisateur)
+
+2eme partie de la page `index.html` :
+-charger l'intégralité des sessions de l'utilisateur dans une variable javascript "sessionsuser" dans le fichier frontend js sous forme de array composé d'objets
+-charger l'integralité des sessions enregistrées sur l'appli dans une autre variable javascript "sessionstt" dans le fichier frontend js sous forme d'array composé d'objets
+-charger la key 'av' de l'objet user dans le textarea de la page
+
+Partie "ajouter" de la page `index.html` :
+-envoi d'un objet session à la db composé de userID, username, rating, date, com, duration
+-une fois envoyée, mise à jour des variables "sessionsuser" et "sessionstt"
+
+A la fermeture de la page:
+-envoyer le contenu du textarea "commentaire" dans la key av de l'objet utilisateur
