@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -110,7 +109,7 @@
       <div class="dash-bottom">
         <div class="card heatmap-card">
           <div class="card-section-title">📅 Activité — 12 dernières semaines</div>
-          <div id="heatmap" class="heatmap-weekly"></div>
+          <div id="heatmap" class="heatmap-weekly heatmap-6x2"></div>
           <div class="hm-legend">
             <span style="color:var(--muted);font-size:.65rem">0 session</span>
             <div class="hm-grad"></div>
@@ -270,7 +269,7 @@
             <div class="mps"><div class="mps-v" id="pmAbsti">—</div><div class="mps-l">record j.</div></div>
           </div>
           <div class="pm-hm-title">Activité récente</div>
-          <div id="pmHeatmap" class="heatmap-weekly heatmap-weekly-sm"></div>
+          <div id="pmHeatmap" class="heatmap-daily"></div>
           <button class="btn-remove-friend" id="removeFriendBtn">🗑 Retirer cet ami</button>
         </div>
         <div class="pmodal-overlay" onclick="closeModal()"></div>
@@ -298,10 +297,21 @@
     </div>
     <div class="popup-field">
       <label class="pf-label">Durée</label>
-      <div class="dur-row">
-        <div class="dur-input-wrap"><input type="number" id="minutes" min="0" max="999" placeholder="0" class="dur-input"><span class="dur-unit">min</span></div>
-        <div class="dur-input-wrap"><input type="number" id="seconds" min="0" max="59" placeholder="0" class="dur-input"><span class="dur-unit">sec</span></div>
+      <div class="dur-picker-row">
+        <div class="dur-fade-top"></div>
+        <div class="dur-fade-bot"></div>
+        <div class="dur-picker-wrap">
+          <div class="dur-picker-label">min</div>
+          <div class="dur-picker" id="pickerMinutes"></div>
+        </div>
+        <div class="dur-picker-sep">:</div>
+        <div class="dur-picker-wrap">
+          <div class="dur-picker-label">sec</div>
+          <div class="dur-picker" id="pickerSeconds"></div>
+        </div>
       </div>
+      <input type="hidden" id="minutes" value="0">
+      <input type="hidden" id="seconds" value="0">
     </div>
     <div class="popup-field">
       <label class="pf-label">Commentaire <span class="pf-opt">(optionnel)</span></label>

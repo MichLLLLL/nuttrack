@@ -197,8 +197,8 @@ function renderObjectif() {
 }
 function changeObj(delta){myObjectif=Math.max(1,myObjectif+delta);localStorage.setItem('objectif',myObjectif);renderObjectif();}
 
-// ── HEATMAP HEBDO ─────────────────────────────────────────────────────
-function renderWeeklyHeatmap(elId, sessions, small=false) {
+// ── HEATMAP HEBDO (accueil : 6×2, avec chiffres) ──────────────────────
+function renderWeeklyHeatmap(elId, sessions) {
   const el=$(elId); if(!el) return; el.innerHTML='';
   const WEEKS=12, now=new Date(); now.setHours(23,59,59,999);
   const weekCounts=[], weekLabels=[];
@@ -218,9 +218,33 @@ function renderWeeklyHeatmap(elId, sessions, small=false) {
     sq.appendChild(tip);
     const num=document.createElement('div'); num.className='hm-sq-num'; num.textContent=n;
     sq.appendChild(num);
-    if(!small){const lbl=document.createElement('div');lbl.className='hm-sq-label';lbl.textContent=weekLabels[i];sq.appendChild(lbl);}
+    const lbl=document.createElement('div'); lbl.className='hm-sq-label'; lbl.textContent=weekLabels[i];
+    sq.appendChild(lbl);
     el.appendChild(sq);
   });
+}
+
+// ── HEATMAP JOUR PAR JOUR (modale amis : 12 sem × 7 jours, sans chiffre) ──
+function renderDailyHeatmap(elId, sessions) {
+  const el=$(elId); if(!el) return; el.innerHTML='';
+  const WEEKS=12, today=new Date(); today.setHours(23,59,59,999);
+  const start=new Date(today); start.setDate(today.getDate()-WEEKS*7+1);
+  const counts={};
+  sessions.forEach(s=>{const k=new Date(s.date).toDateString();counts[k]=(counts[k]||0)+1;});
+  for(let w=0;w<WEEKS;w++){
+    const col=document.createElement('div'); col.className='hd-week';
+    for(let d=0;d<7;d++){
+      const date=new Date(start); date.setDate(start.getDate()+w*7+d);
+      const cell=document.createElement('div'); cell.className='hd-day';
+      if(date<=today){
+        const n=counts[date.toDateString()]||0;
+        if(n>0) cell.dataset.v=Math.min(4,n);
+        cell.dataset.tip=`${date.toLocaleDateString('fr-FR')}: ${n} sess.`;
+      } else { cell.style.opacity='0'; }
+      col.appendChild(cell);
+    }
+    el.appendChild(col);
+  }
 }
 
 // ── STAT DU JOUR ──────────────────────────────────────────────────────
@@ -567,7 +591,7 @@ function openModal(uid){
   $('pmName').textContent=u.username; $('pmSince').textContent=`Membre depuis ${days} jours`;
   $('pmTotal').textContent=u.nbses; $('pmAvg').textContent=u.avgRating.toFixed(1);
   $('pmAbsti').textContent=u.nofapDays+'j';
-  renderWeeklyHeatmap('pmHeatmap',u.sessions,true);
+  renderDailyHeatmap('pmHeatmap', u.sessions);
   // Cacher bouton retirer si c'est soi-même
   $('removeFriendBtn').style.display=uid===userId?'none':'block';
   $('profileModal').classList.add('open');
@@ -583,30 +607,118 @@ $('removeFriendBtn').addEventListener('click',async()=>{
   if(r.ok){closeModal();await loadFriends();renderProfil();}
 });
 
-// ── POPUP SESSION ─────────────────────────────────────────────────────
-$('openPopup').addEventListener('click',()=>{$('popup').classList.add('show');setStars(3);});
-$('closePopup').addEventListener('click',closePopup);
-$('popupOverlay').addEventListener('click',closePopup);
-function closePopup(){$('popup').classList.remove('show');$('addError').textContent='';}
-function setStars(v){
-  $('note').value=v;$('noteDisplay').textContent=v+' / 5';
-  document.querySelectorAll('.star').forEach(s=>s.classList.toggle('active',parseInt(s.dataset.v)<=v));
-}
-document.querySelectorAll('.star').forEach(s=>s.addEventListener('click',()=>setStars(parseInt(s.dataset.v))));
+// ── SCROLL PICKER DURÉE ───────────────────────────────────────────────
+// Style inspiré du DatePicker de référence :
+// scroll-snap-align: center + padding haut/bas de 2 spacers
+// → scrollTop = N × ITEM_H centre l'item N dans la zone visible
+const ITEM_H = 40;   // px — doit correspondre à --item-h CSS
+const PAD_COUNT = 2; // spacers haut et bas (= (VISIBLE-1)/2 avec VISIBLE=5)
 
-$('addButton').addEventListener('click',async()=>{
-  const note=parseInt($('note').value),com=$('comment').value.trim();
-  const min=parseInt($('minutes').value)||0,sec=parseInt($('seconds').value)||0;
-  const r=await fetch(`${API}/sessions`,{method:'POST',headers:{'Content-Type':'application/json',...auth()},body:JSON.stringify({rating:note,com,duration:(min*60+sec)*1000})});
-  if(r.ok){
-    const d=await r.json();
-    sessionsTt.unshift(d.session);sessionsUser.unshift(d.session);
-    renderAll();closePopup();
-    $('comment').value='';$('minutes').value='';$('seconds').value='';
-    const el=$('heroTotal');
-    el.style.transform='scale(1.3)';el.style.transition='none';
-    setTimeout(()=>{el.style.transform='scale(1)';el.style.transition='transform .4s cubic-bezier(.34,1.56,.64,1)';},150);
-  } else {const d=await r.json();$('addError').textContent=d.error||'Erreur.';}
+function buildPicker(elId, max, hiddenId) {
+  const el = $(elId);
+  if (!el) return;
+  el.innerHTML = '';
+
+  // Spacers haut
+  for (let p = 0; p < PAD_COUNT; p++) {
+    const s = document.createElement('div');
+    s.className = 'dur-picker-item spacer';
+    el.appendChild(s);
+  }
+
+  // Items réels 0 → max
+  for (let i = 0; i <= max; i++) {
+    const item = document.createElement('div');
+    item.className = 'dur-picker-item' + (i === 0 ? ' active' : '');
+    item.textContent = String(i).padStart(2, '0');
+    item.dataset.val = i;
+    item.addEventListener('click', () => {
+      el.scrollTo({ top: i * ITEM_H, behavior: 'smooth' });
+    });
+    el.appendChild(item);
+  }
+
+  // Spacers bas
+  for (let p = 0; p < PAD_COUNT; p++) {
+    const s = document.createElement('div');
+    s.className = 'dur-picker-item spacer';
+    el.appendChild(s);
+  }
+
+  // Listener scroll : centIndex = scrollTop / ITEM_H
+  let t;
+  el.addEventListener('scroll', () => {
+    const items = el.querySelectorAll('.dur-picker-item:not(.spacer)');
+    const centerIndex = Math.round(el.scrollTop / ITEM_H);
+    items.forEach((item, i) => item.classList.toggle('active', i === centerIndex));
+    clearTimeout(t);
+    t = setTimeout(() => {
+      const val = Math.max(0, Math.min(max, centerIndex));
+      $(hiddenId).value = val;
+    }, 80);
+  });
+
+  // Départ à 0 — scrollTop=0 → spacers haut poussent l'item 0 au centre
+  el.scrollTop = 0;
+}
+
+function resetPickers() {
+  ['pickerMinutes', 'pickerSeconds'].forEach(id => {
+    const el = $(id);
+    if (!el) return;
+    el.scrollTo({ top: 0, behavior: 'instant' });
+    el.querySelectorAll('.dur-picker-item:not(.spacer)').forEach((item, i) => {
+      item.classList.toggle('active', i === 0);
+    });
+  });
+  $('minutes').value = 0;
+  $('seconds').value = 0;
+}
+
+// ── POPUP SESSION ─────────────────────────────────────────────────────
+let pickersBuilt = false;
+
+function ensurePickers() {
+  if (pickersBuilt) return;
+  buildPicker('pickerMinutes', 999, 'minutes');
+  buildPicker('pickerSeconds', 59, 'seconds');
+  pickersBuilt = true;
+}
+
+$('openPopup').addEventListener('click', () => {
+  ensurePickers();
+  $('popup').classList.add('show');
+  setStars(3);
+  resetPickers();
+});
+$('closePopup').addEventListener('click', closePopup);
+$('popupOverlay').addEventListener('click', closePopup);
+function closePopup() { $('popup').classList.remove('show'); $('addError').textContent = ''; }
+
+function setStars(v) {
+  $('note').value = v; $('noteDisplay').textContent = v + ' / 5';
+  document.querySelectorAll('.star').forEach(s => s.classList.toggle('active', parseInt(s.dataset.v) <= v));
+}
+document.querySelectorAll('.star').forEach(s => s.addEventListener('click', () => setStars(parseInt(s.dataset.v))));
+
+$('addButton').addEventListener('click', async () => {
+  const note = parseInt($('note').value), com = $('comment').value.trim();
+  const min  = parseInt($('minutes').value) || 0;
+  const sec  = parseInt($('seconds').value) || 0;
+  const r = await fetch(`${API}/sessions`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...auth() },
+    body: JSON.stringify({ rating: note, com, duration: (min*60+sec)*1000 })
+  });
+  if (r.ok) {
+    const d = await r.json();
+    sessionsTt.unshift(d.session); sessionsUser.unshift(d.session);
+    renderAll(); closePopup();
+    $('comment').value = '';
+    resetPickers();
+    const el = $('heroTotal');
+    el.style.transform = 'scale(1.3)'; el.style.transition = 'none';
+    setTimeout(() => { el.style.transform = 'scale(1)'; el.style.transition = 'transform .4s cubic-bezier(.34,1.56,.64,1)'; }, 150);
+  } else { const d = await r.json(); $('addError').textContent = d.error || 'Erreur.'; }
 });
 
 // ── AV SAVE ───────────────────────────────────────────────────────────

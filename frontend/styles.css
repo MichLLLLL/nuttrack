@@ -678,3 +678,186 @@ body{font-family:var(--font-b);background:var(--off);color:var(--text);min-heigh
   .tl-maps { grid-template-columns: 1fr; }
   .friends-top { grid-template-columns: 1fr; }
 }
+
+/* ══ HEATMAP 6×2 (accueil) ══════════════════════════════════════════ */
+.heatmap-6x2 {
+  display: grid !important;
+  grid-template-columns: repeat(6, 1fr);
+  grid-template-rows: repeat(2, 1fr);
+  gap: 8px;
+  flex-wrap: unset;
+}
+.heatmap-6x2 .hm-week-sq {
+  aspect-ratio: 1.3;
+  border-radius: 10px;
+}
+.heatmap-6x2 .hm-sq-label {
+  font-size: .6rem;
+}
+
+/* ══ HEATMAP JOUR PAR JOUR (modale amis) ════════════════════════════ */
+/* 12 colonnes de 7 cases, sans chiffre, petits carrés style GitHub */
+.heatmap-daily {
+  display: flex;
+  gap: 3px;
+  overflow-x: auto;
+  padding: 4px 0;
+  width: 100%;
+}
+.hd-week {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex-shrink: 0;
+}
+.hd-day {
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  background: var(--off2);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  position: relative;
+  transition: transform .1s;
+}
+.hd-day:hover { transform: scale(1.3); z-index: 1; }
+.hd-day:hover::after {
+  content: attr(data-tip);
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--text);
+  color: #fff;
+  font-size: .6rem;
+  font-weight: 700;
+  padding: .15rem .45rem;
+  border-radius: 6px;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 10;
+  font-family: var(--font-d);
+}
+.hd-day[data-v="1"] { background: #dcfce7; border-color: #86efac; }
+.hd-day[data-v="2"] { background: #86efac; border-color: #4ade80; }
+.hd-day[data-v="3"] { background: #4ade80; border-color: #22c55e; }
+.hd-day[data-v="4"] { background: #22c55e; border-color: #15803d; box-shadow: 0 0 4px #22c55e66; }
+
+/* ══ SCROLL PICKER DURÉE ═════════════════════════════════════════════ */
+:root { --item-h: 40px; --picker-vis: 5; } /* 5 items visibles */
+
+.dur-picker-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  background: var(--off2);
+  border-radius: var(--r-lg);
+  padding: 0 1rem;
+  overflow: hidden;
+  position: relative;
+  height: calc(var(--item-h) * var(--picker-vis));
+}
+
+/* Overlay de sélection centré — deux lignes fines */
+.dur-picker-row::before,
+.dur-picker-row::after {
+  content: '';
+  position: absolute;
+  left: 0; right: 0;
+  height: 1px;
+  background: var(--border);
+  z-index: 10;
+  pointer-events: none;
+}
+.dur-picker-row::before { top: calc(var(--item-h) * 2); }
+.dur-picker-row::after  { top: calc(var(--item-h) * 3); }
+
+/* Dégradés haut/bas */
+.dur-picker-row .dur-fade-top,
+.dur-picker-row .dur-fade-bot {
+  position: absolute;
+  left: 0; right: 0;
+  height: calc(var(--item-h) * 2);
+  pointer-events: none;
+  z-index: 5;
+}
+.dur-picker-row .dur-fade-top {
+  top: 0;
+  background: linear-gradient(to bottom, var(--off2) 10%, transparent 100%);
+}
+.dur-picker-row .dur-fade-bot {
+  bottom: 0;
+  background: linear-gradient(to top, var(--off2) 10%, transparent 100%);
+}
+
+.dur-picker-sep {
+  font-family: var(--font-d);
+  font-size: 1.6rem;
+  font-weight: 900;
+  color: var(--muted);
+  z-index: 6;
+  padding: 0 .3rem;
+  flex-shrink: 0;
+}
+
+.dur-picker-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex: 1;
+  position: relative;
+}
+
+.dur-picker-label {
+  position: absolute;
+  top: calc(var(--item-h) * -.3);
+  font-size: .58rem;
+  font-weight: 800;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 1.5px;
+  z-index: 11;
+}
+
+/* Le rouleau — scroll-snap-align: center, padding haut/bas = 2 items */
+.dur-picker {
+  width: 100%;
+  height: calc(var(--item-h) * var(--picker-vis));
+  overflow-y: auto;
+  scroll-snap-type: y mandatory;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  position: relative;
+  background: transparent;
+  z-index: 4;
+}
+.dur-picker::-webkit-scrollbar { display: none; }
+
+.dur-picker-item {
+  height: var(--item-h);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  scroll-snap-align: center;
+  font-family: var(--font-d);
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: var(--muted);
+  cursor: pointer;
+  user-select: none;
+  transition: color .15s, font-size .15s;
+  line-height: 1;
+}
+.dur-picker-item.spacer { pointer-events: none; }
+.dur-picker-item.active {
+  color: var(--text);
+  font-size: 1.5rem;
+}
+
+/* On ne met plus d'overlay-top/bot ni de selected-line dans le HTML
+   (tout est géré par les pseudo-éléments et les .dur-fade-top/bot) */
+.dur-picker-overlay-top,
+.dur-picker-overlay-bot,
+.dur-picker-selected-line { display: none; }
