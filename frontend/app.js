@@ -197,8 +197,8 @@ function renderObjectif() {
 }
 function changeObj(delta){myObjectif=Math.max(1,myObjectif+delta);localStorage.setItem('objectif',myObjectif);renderObjectif();}
 
-// ── HEATMAP HEBDO ─────────────────────────────────────────────────────
-function renderWeeklyHeatmap(elId, sessions, small=false) {
+// ── HEATMAP HEBDO (accueil : 6×2, avec chiffres) ──────────────────────
+function renderWeeklyHeatmap(elId, sessions) {
   const el=$(elId); if(!el) return; el.innerHTML='';
   const WEEKS=12, now=new Date(); now.setHours(23,59,59,999);
   const weekCounts=[], weekLabels=[];
@@ -218,9 +218,33 @@ function renderWeeklyHeatmap(elId, sessions, small=false) {
     sq.appendChild(tip);
     const num=document.createElement('div'); num.className='hm-sq-num'; num.textContent=n;
     sq.appendChild(num);
-    if(!small){const lbl=document.createElement('div');lbl.className='hm-sq-label';lbl.textContent=weekLabels[i];sq.appendChild(lbl);}
+    const lbl=document.createElement('div'); lbl.className='hm-sq-label'; lbl.textContent=weekLabels[i];
+    sq.appendChild(lbl);
     el.appendChild(sq);
   });
+}
+
+// ── HEATMAP JOUR PAR JOUR (modale amis : 12 sem × 7 jours, sans chiffre) ──
+function renderDailyHeatmap(elId, sessions) {
+  const el=$(elId); if(!el) return; el.innerHTML='';
+  const WEEKS=12, today=new Date(); today.setHours(23,59,59,999);
+  const start=new Date(today); start.setDate(today.getDate()-WEEKS*7+1);
+  const counts={};
+  sessions.forEach(s=>{const k=new Date(s.date).toDateString();counts[k]=(counts[k]||0)+1;});
+  for(let w=0;w<WEEKS;w++){
+    const col=document.createElement('div'); col.className='hd-week';
+    for(let d=0;d<7;d++){
+      const date=new Date(start); date.setDate(start.getDate()+w*7+d);
+      const cell=document.createElement('div'); cell.className='hd-day';
+      if(date<=today){
+        const n=counts[date.toDateString()]||0;
+        if(n>0) cell.dataset.v=Math.min(4,n);
+        cell.dataset.tip=`${date.toLocaleDateString('fr-FR')}: ${n} sess.`;
+      } else { cell.style.opacity='0'; }
+      col.appendChild(cell);
+    }
+    el.appendChild(col);
+  }
 }
 
 // ── STAT DU JOUR ──────────────────────────────────────────────────────
@@ -567,7 +591,7 @@ function openModal(uid){
   $('pmName').textContent=u.username; $('pmSince').textContent=`Membre depuis ${days} jours`;
   $('pmTotal').textContent=u.nbses; $('pmAvg').textContent=u.avgRating.toFixed(1);
   $('pmAbsti').textContent=u.nofapDays+'j';
-  renderWeeklyHeatmap('pmHeatmap',u.sessions,true);
+  renderDailyHeatmap('pmHeatmap', u.sessions);
   // Cacher bouton retirer si c'est soi-même
   $('removeFriendBtn').style.display=uid===userId?'none':'block';
   $('profileModal').classList.add('open');
@@ -583,30 +607,216 @@ $('removeFriendBtn').addEventListener('click',async()=>{
   if(r.ok){closeModal();await loadFriends();renderProfil();}
 });
 
-// ── POPUP SESSION ─────────────────────────────────────────────────────
-$('openPopup').addEventListener('click',()=>{$('popup').classList.add('show');setStars(3);});
-$('closePopup').addEventListener('click',closePopup);
-$('popupOverlay').addEventListener('click',closePopup);
-function closePopup(){$('popup').classList.remove('show');$('addError').textContent='';}
-function setStars(v){
-  $('note').value=v;$('noteDisplay').textContent=v+' / 5';
-  document.querySelectorAll('.star').forEach(s=>s.classList.toggle('active',parseInt(s.dataset.v)<=v));
-}
-document.querySelectorAll('.star').forEach(s=>s.addEventListener('click',()=>setStars(parseInt(s.dataset.v))));
+// ── SCROLL PICKER DURÉE ───────────────────────────────────────────────
+// Style inspiré du DatePicker de référence :
+// scroll-snap-align: center + padding haut/bas de 2 spacers
+// → scrollTop = N × ITEM_H centre l'item N dans la zone visible
+const ITEM_H = 44;
 
-$('addButton').addEventListener('click',async()=>{
-  const note=parseInt($('note').value),com=$('comment').value.trim();
-  const min=parseInt($('minutes').value)||0,sec=parseInt($('seconds').value)||0;
-  const r=await fetch(`${API}/sessions`,{method:'POST',headers:{'Content-Type':'application/json',...auth()},body:JSON.stringify({rating:note,com,duration:(min*60+sec)*1000})});
-  if(r.ok){
-    const d=await r.json();
-    sessionsTt.unshift(d.session);sessionsUser.unshift(d.session);
-    renderAll();closePopup();
-    $('comment').value='';$('minutes').value='';$('seconds').value='';
-    const el=$('heroTotal');
-    el.style.transform='scale(1.3)';el.style.transition='none';
-    setTimeout(()=>{el.style.transform='scale(1)';el.style.transition='transform .4s cubic-bezier(.34,1.56,.64,1)';},150);
-  } else {const d=await r.json();$('addError').textContent=d.error||'Erreur.';}
+// Picker normal (non circulaire) — pour les minutes 0-999
+function buildPicker(elId, max, hiddenId) {
+  const el = $(elId);
+  if (!el) return;
+  el.innerHTML = '';
+
+  const sTop = document.createElement('div');
+  sTop.className = 'dur-picker-item spacer';
+  el.appendChild(sTop);
+
+  for (let i = 0; i <= max; i++) {
+    const item = document.createElement('div');
+    item.className = 'dur-picker-item' + (i === 0 ? ' active' : '');
+    item.textContent = String(i).padStart(2, '0');
+    item.dataset.val = i;
+    item.addEventListener('click', () => {
+      el.scrollTo({ top: i * ITEM_H, behavior: 'smooth' });
+    });
+    el.appendChild(item);
+  }
+
+  const sBot = document.createElement('div');
+  sBot.className = 'dur-picker-item spacer';
+  el.appendChild(sBot);
+
+  el.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const dir = e.deltaY > 0 ? 1 : -1;
+    const current = Math.round(el.scrollTop / ITEM_H);
+    const next = Math.max(0, Math.min(max, current + dir));
+    el.scrollTo({ top: next * ITEM_H, behavior: 'smooth' });
+  }, { passive: false });
+
+  let t;
+  el.addEventListener('scroll', () => {
+    const centerIndex = Math.round(el.scrollTop / ITEM_H);
+    el.querySelectorAll('.dur-picker-item:not(.spacer)').forEach((item, i) => {
+      item.classList.toggle('active', i === centerIndex);
+    });
+    clearTimeout(t);
+    t = setTimeout(() => {
+      $(hiddenId).value = Math.max(0, Math.min(max, centerIndex));
+    }, 60);
+  });
+
+  el.scrollTop = 0;
+}
+
+// Picker circulaire infini — pour les secondes 0-59
+// Technique : on place N copies de la liste bout à bout,
+// et on se repositionne silencieusement au centre quand on approche des bords.
+function buildPickerCircular(elId, max, hiddenId) {
+  const el = $(elId);
+  if (!el) return;
+  el.innerHTML = '';
+
+  const COUNT = max + 1;      // 60 valeurs (0-59)
+  const REPEATS = 11;         // copies — nombre impair pour avoir un centre net
+  const MID = Math.floor(REPEATS / 2); // index de la copie centrale (= 5)
+
+  // Construire REPEATS × COUNT items
+  for (let r = 0; r < REPEATS; r++) {
+    for (let i = 0; i <= max; i++) {
+      const item = document.createElement('div');
+      item.className = 'dur-picker-item';
+      item.textContent = String(i).padStart(2, '0');
+      item.dataset.val = i;
+      item.addEventListener('click', () => {
+        const currentVal = getCircularVal(el, COUNT);
+        const diff = ((i - currentVal + COUNT) % COUNT);
+        const steps = diff <= COUNT / 2 ? diff : diff - COUNT;
+        const current = Math.round(el.scrollTop / ITEM_H);
+        el.scrollTo({ top: (current + steps) * ITEM_H, behavior: 'smooth' });
+      });
+      el.appendChild(item);
+    }
+  }
+
+  // Positionner au centre de la copie du milieu (valeur 0 au centre)
+  const startTop = MID * COUNT * ITEM_H;
+  el.scrollTop = startTop;
+  updateCircularActive(el, COUNT);
+
+  // Molette : 1 cran = 1 item
+  el.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const dir = e.deltaY > 0 ? 1 : -1;
+    // Pour la navigation on utilise scrollTop brut (pas d'offset)
+    const current = Math.round(el.scrollTop / ITEM_H);
+    el.scrollTo({ top: (current + dir) * ITEM_H, behavior: 'smooth' });
+  }, { passive: false });
+
+  // Scroll : update actif + recentrage silencieux si on approche des bords
+  let t;
+  el.addEventListener('scroll', () => {
+    updateCircularActive(el, COUNT);
+    clearTimeout(t);
+    t = setTimeout(() => {
+      const val = getCircularVal(el, COUNT);
+      $(hiddenId).value = val;
+      const totalItems = REPEATS * COUNT;
+      const currentIdx = Math.round(el.scrollTop / ITEM_H);
+      const margin = COUNT;
+      if (currentIdx < margin || currentIdx >= totalItems - margin) {
+        const valIdx = ((currentIdx % COUNT) + COUNT) % COUNT;
+        const newIdx = MID * COUNT + valIdx;
+        el.scrollTop = newIdx * ITEM_H;
+      }
+    }, 150);
+  });
+}
+
+function getCircularVal(el, count) {
+  const idx = Math.round((el.scrollTop + ITEM_H / 2) / ITEM_H);
+  return ((idx % count) + count) % count;
+}
+
+function updateCircularActive(el, count) {
+  const idx = Math.round((el.scrollTop + ITEM_H / 2) / ITEM_H);
+  const val = ((idx % count) + count) % count;
+  el.querySelectorAll('.dur-picker-item').forEach((item, i) => {
+    item.classList.toggle('active', parseInt(item.dataset.val) === val &&
+      Math.abs(i - idx) < count / 2);
+  });
+}
+
+function resetPickers() {
+  // Minutes : retour à 0
+  const pm = $('pickerMinutes');
+  if (pm) {
+    pm.scrollTo({ top: 0, behavior: 'instant' });
+    pm.querySelectorAll('.dur-picker-item:not(.spacer)').forEach((item, i) => {
+      item.classList.toggle('active', i === 0);
+    });
+  }
+  // Secondes circulaires : retour au 00 de la copie centrale
+  const ps = $('pickerSeconds');
+  if (ps) {
+    const COUNT = 60;
+    const MID = 5;
+    ps.scrollTop = MID * COUNT * ITEM_H;
+    updateCircularActive(ps, COUNT);
+  }
+  $('minutes').value = 0;
+  $('seconds').value = 0;
+}
+
+function resetPickers() {
+  ['pickerMinutes', 'pickerSeconds'].forEach(id => {
+    const el = $(id);
+    if (!el) return;
+    el.scrollTo({ top: 0, behavior: 'instant' });
+    el.querySelectorAll('.dur-picker-item:not(.spacer)').forEach((item, i) => {
+      item.classList.toggle('active', i === 0);
+    });
+  });
+  $('minutes').value = 0;
+  $('seconds').value = 0;
+}
+
+// ── POPUP SESSION ─────────────────────────────────────────────────────
+let pickersBuilt = false;
+
+function ensurePickers() {
+  if (pickersBuilt) return;
+  buildPicker('pickerMinutes', 999, 'minutes');
+  buildPickerCircular('pickerSeconds', 59, 'seconds');
+  pickersBuilt = true;
+}
+
+$('openPopup').addEventListener('click', () => {
+  ensurePickers();
+  $('popup').classList.add('show');
+  setStars(3);
+  resetPickers();
+});
+$('closePopup').addEventListener('click', closePopup);
+$('popupOverlay').addEventListener('click', closePopup);
+function closePopup() { $('popup').classList.remove('show'); $('addError').textContent = ''; }
+
+function setStars(v) {
+  $('note').value = v; $('noteDisplay').textContent = v + ' / 5';
+  document.querySelectorAll('.star').forEach(s => s.classList.toggle('active', parseInt(s.dataset.v) <= v));
+}
+document.querySelectorAll('.star').forEach(s => s.addEventListener('click', () => setStars(parseInt(s.dataset.v))));
+
+$('addButton').addEventListener('click', async () => {
+  const note = parseInt($('note').value), com = $('comment').value.trim();
+  const min  = parseInt($('minutes').value) || 0;
+  const sec  = parseInt($('seconds').value) || 0;
+  const r = await fetch(`${API}/sessions`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...auth() },
+    body: JSON.stringify({ rating: note, com, duration: (min*60+sec)*1000 })
+  });
+  if (r.ok) {
+    const d = await r.json();
+    sessionsTt.unshift(d.session); sessionsUser.unshift(d.session);
+    renderAll(); closePopup();
+    $('comment').value = '';
+    resetPickers();
+    const el = $('heroTotal');
+    el.style.transform = 'scale(1.3)'; el.style.transition = 'none';
+    setTimeout(() => { el.style.transform = 'scale(1)'; el.style.transition = 'transform .4s cubic-bezier(.34,1.56,.64,1)'; }, 150);
+  } else { const d = await r.json(); $('addError').textContent = d.error || 'Erreur.'; }
 });
 
 // ── AV SAVE ───────────────────────────────────────────────────────────
