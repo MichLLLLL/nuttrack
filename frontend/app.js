@@ -311,7 +311,6 @@ $('triSelect').addEventListener('change',e=>renderRank(e.target.value));
 
 // ── STATS ─────────────────────────────────────────────────────────────
 function renderStats(){
-  // Grande stat temps perdu
   const totalMs=sessionsUser.reduce((a,s)=>a+(s.duration||0),0);
   $('statsTempsPerdu').textContent=totalMs>0?msToHM(totalMs):'0h 00min';
   if(totalMs>0){
@@ -319,6 +318,7 @@ function renderStats(){
     $('statsBobLine').textContent=bob>0?`= ${bob} épisode${bob>1?'s':''} de Bob l'Éponge gâchés 🧽`:'';
   } else $('statsBobLine').textContent='';
   renderRecords(); renderEvo(); renderWeird(); renderAch(); renderDayChart();
+  renderEvolutionChart();
 }
 
 function renderRecords(){
@@ -503,6 +503,8 @@ function renderProfil(){
   $('mpAvg').textContent=avg.toFixed(1);
   $('mpAbsti').textContent=absDays(sessionsUser.map(s=>new Date(s.date).getTime()))+'j';
   renderFriendList();
+  renderFriendComparison();
+  renderChallenges();
 }
 
 function renderFriendList(){
@@ -592,19 +594,39 @@ function openModal(uid){
   $('pmTotal').textContent=u.nbses; $('pmAvg').textContent=u.avgRating.toFixed(1);
   $('pmAbsti').textContent=u.nofapDays+'j';
   renderDailyHeatmap('pmHeatmap', u.sessions);
-  // Cacher bouton retirer si c'est soi-même
-  $('removeFriendBtn').style.display=uid===userId?'none':'block';
+  const isSelf = uid===userId;
+  $('removeFriendBtn').style.display   = isSelf ? 'none' : 'block';
+  $('challengeFriendBtn').style.display = isSelf ? 'none' : 'block';
   $('profileModal').classList.add('open');
 }
 function closeModal(){$('profileModal').classList.remove('open');currentModalFriendId=null;}
 
-$('removeFriendBtn').addEventListener('click',async()=>{
+$('removeFriendBtn').addEventListener('click', async () => {
   if(!currentModalFriendId) return;
   const r=await fetch(`${API}/friends/remove`,{
     method:'DELETE',headers:{'Content-Type':'application/json',...auth()},
     body:JSON.stringify({friendUserId:currentModalFriendId})
   });
   if(r.ok){closeModal();await loadFriends();renderProfil();}
+});
+
+$('challengeFriendBtn').addEventListener('click', async () => {
+  if(!currentModalFriendId) return;
+  const r=await fetch(`${API}/challenges`,{
+    method:'POST',headers:{'Content-Type':'application/json',...auth()},
+    body:JSON.stringify({toUserId:currentModalFriendId})
+  });
+  const d=await r.json();
+  if(r.ok){
+    closeModal();
+    renderChallenges();
+    // mini feedback
+    const btn=$('challengeFriendBtn');
+    btn.textContent='✅ Challenge envoyé !';
+    setTimeout(()=>btn.textContent='⚔️ Lancer un challenge',2000);
+  } else {
+    alert(d.error||'Erreur lors du challenge.');
+  }
 });
 
 // ── SCROLL PICKER DURÉE ───────────────────────────────────────────────
@@ -828,3 +850,492 @@ $('avTextarea').addEventListener('input',()=>{
     await fetch(`${API}/auth/av`,{method:'POST',headers:{'Content-Type':'application/json',...auth()},body:JSON.stringify({av:$('avTextarea').value})}).catch(()=>{});
   },1500);
 });
+
+// ══════════════════════════════════════════════════════════════════════
+// GRAPHE D'ÉVOLUTION (SVG inline, 6 mois, sessions/semaine)
+// ══════════════════════════════════════════════════════════════════════
+function renderEvolutionChart() {
+  const svg = $('evolutionChart');
+  const labelsEl = $('chartXLabels');
+  if (!svg || !labelsEl) return;
+  svg.innerHTML = '';
+  labelsEl.innerHTML = '';
+
+  const WEEKS = 26; // 6 mois
+  const now = new Date(); now.setHours(23,59,59,999);
+
+  // Compter sessions par semaine
+  const weekData = [];
+  for (let w = WEEKS-1; w >= 0; w--) {
+    const wEnd   = new Date(now); wEnd.setDate(now.getDate() - w*7);
+    const wStart = new Date(wEnd); wStart.setDate(wEnd.getDate()-6); wStart.setHours(0,0,0,0);
+    const count  = sessionsUser.filter(s => {
+      const t = new Date(s.date).getTime();
+      return t >= wStart.getTime() && t <= wEnd.getTime();
+    }).length;
+    weekData.push({ count, label: `${wStart.getDate()} ${MOIS_COURTS[wStart.getMonth()]}` });
+  }
+
+  const maxVal = Math.max(...weekData.map(d => d.count), 1);
+  const W = 600, H = 140, PADX = 10, PADY = 12;
+  const innerW = W - PADX*2, innerH = H - PADY*2;
+  const stepX  = innerW / (WEEKS - 1);
+
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+
+  // Grille horizontale
+  [0, 0.25, 0.5, 0.75, 1].forEach(ratio => {
+    const y = PADY + innerH * (1 - ratio);
+    const line = document.createElementNS('http://www.w3.org/2000/svg','line');
+    line.setAttribute('x1', PADX); line.setAttribute('x2', W-PADX);
+    line.setAttribute('y1', y);    line.setAttribute('y2', y);
+    line.setAttribute('stroke', '#e8e8f0'); line.setAttribute('stroke-width','1');
+    svg.appendChild(line);
+    if (ratio > 0) {
+      const txt = document.createElementNS('http://www.w3.org/2000/svg','text');
+      txt.setAttribute('x', PADX-2); txt.setAttribute('y', y+3);
+      txt.setAttribute('font-size','8'); txt.setAttribute('fill','#9090a8');
+      txt.setAttribute('text-anchor','end'); txt.setAttribute('font-family','Nunito Sans,sans-serif');
+      txt.textContent = Math.round(ratio * maxVal);
+      svg.appendChild(txt);
+    }
+  });
+
+  // Aire sous la courbe (dégradé)
+  const gradId = 'chartGrad';
+  const defs = document.createElementNS('http://www.w3.org/2000/svg','defs');
+  const grad = document.createElementNS('http://www.w3.org/2000/svg','linearGradient');
+  grad.setAttribute('id', gradId); grad.setAttribute('x1','0'); grad.setAttribute('x2','0');
+  grad.setAttribute('y1','0'); grad.setAttribute('y2','1');
+  [['0%','#8b5cf640'],['100%','#8b5cf605']].forEach(([off,col]) => {
+    const stop = document.createElementNS('http://www.w3.org/2000/svg','stop');
+    stop.setAttribute('offset',off); stop.setAttribute('stop-color',col);
+    grad.appendChild(stop);
+  });
+  defs.appendChild(grad); svg.appendChild(defs);
+
+  const points = weekData.map((d, i) => {
+    const x = PADX + i * stepX;
+    const y = PADY + innerH * (1 - d.count / maxVal);
+    return [x, y];
+  });
+
+  // Aire
+  const areaPath = document.createElementNS('http://www.w3.org/2000/svg','path');
+  const areaD = `M ${points[0][0]},${H-PADY} ` +
+    points.map(([x,y]) => `L ${x},${y}`).join(' ') +
+    ` L ${points[points.length-1][0]},${H-PADY} Z`;
+  areaPath.setAttribute('d', areaD);
+  areaPath.setAttribute('fill', `url(#${gradId})`);
+  svg.appendChild(areaPath);
+
+  // Ligne principale
+  const linePath = document.createElementNS('http://www.w3.org/2000/svg','polyline');
+  linePath.setAttribute('points', points.map(([x,y]) => `${x},${y}`).join(' '));
+  linePath.setAttribute('fill','none'); linePath.setAttribute('stroke','#8b5cf6');
+  linePath.setAttribute('stroke-width','2'); linePath.setAttribute('stroke-linejoin','round');
+  linePath.setAttribute('stroke-linecap','round');
+  svg.appendChild(linePath);
+
+  // Moyenne mobile 4 semaines (ligne verte)
+  const avgPoints = weekData.map((d, i) => {
+    const slice = weekData.slice(Math.max(0,i-3), i+1);
+    const avg   = slice.reduce((a,b) => a+b.count, 0) / slice.length;
+    const x = PADX + i * stepX;
+    const y = PADY + innerH * (1 - avg / maxVal);
+    return [x, y];
+  });
+  const avgLine = document.createElementNS('http://www.w3.org/2000/svg','polyline');
+  avgLine.setAttribute('points', avgPoints.map(([x,y]) => `${x},${y}`).join(' '));
+  avgLine.setAttribute('fill','none'); avgLine.setAttribute('stroke','#22c55e');
+  avgLine.setAttribute('stroke-width','1.5'); avgLine.setAttribute('stroke-dasharray','4 3');
+  avgLine.setAttribute('stroke-linejoin','round'); avgLine.setAttribute('stroke-linecap','round');
+  svg.appendChild(avgLine);
+
+  // Points interactifs
+  points.forEach(([x,y], i) => {
+    if (weekData[i].count === 0) return;
+    const circle = document.createElementNS('http://www.w3.org/2000/svg','circle');
+    circle.setAttribute('cx', x); circle.setAttribute('cy', y);
+    circle.setAttribute('r', 3); circle.setAttribute('fill','#8b5cf6');
+    circle.setAttribute('stroke','#fff'); circle.setAttribute('stroke-width','1.5');
+    const title = document.createElementNS('http://www.w3.org/2000/svg','title');
+    title.textContent = `${weekData[i].label} : ${weekData[i].count} session${weekData[i].count>1?'s':''}`;
+    circle.appendChild(title);
+    svg.appendChild(circle);
+  });
+
+  // Labels X (toutes les 4 semaines)
+  weekData.forEach((d, i) => {
+    if (i % 4 !== 0) return;
+    const span = document.createElement('span');
+    span.textContent = d.label;
+    span.style.position = 'absolute';
+    span.style.left = ((PADX + i * stepX) / W * 100) + '%';
+    span.style.transform = 'translateX(-50%)';
+    labelsEl.style.position = 'relative';
+    labelsEl.appendChild(span);
+  });
+}
+
+// ══════════════════════════════════════════════════════════════════════
+// COMPARAISON AVEC LES AMIS
+// ══════════════════════════════════════════════════════════════════════
+function renderFriendComparison() {
+  const el = $('friendCompareCard');
+  const list = $('friendCompareList');
+  if (!myFriends.length) { el.style.display='none'; return; }
+  el.style.display='flex';
+  list.innerHTML='';
+
+  const myTs    = sessionsUser.map(s => new Date(s.date).getTime());
+  const myStreak = myTs.length ? Math.floor((Date.now()-Math.max(...myTs))/86400000) : 0;
+  const myAvg    = sessionsUser.length ? sessionsUser.reduce((a,s)=>a+s.rating,0)/sessionsUser.length : 0;
+  const myWkSess = sessionsUser.filter(s=>new Date(s.date).getTime()>Date.now()-7*86400000).length;
+
+  myFriends.forEach(friend => {
+    const fSessions = sessionsTt.filter(s => s.userId===friend.userId);
+    const fTs       = fSessions.map(s => new Date(s.date).getTime());
+    const fStreak   = fTs.length ? Math.floor((Date.now()-Math.max(...fTs))/86400000) : 0;
+    const fAvg      = fSessions.length ? fSessions.reduce((a,s)=>a+s.rating,0)/fSessions.length : 0;
+    const fWkSess   = fSessions.filter(s=>new Date(s.date).getTime()>Date.now()-7*86400000).length;
+
+    const metrics = [
+      { label:'🔥 Streak (j)', me:myStreak, them:fStreak, win: myStreak>=fStreak },
+      { label:'⭐ Note moy.',  me:myAvg.toFixed(1), them:fAvg.toFixed(1), win: myAvg>=fAvg },
+      { label:'📅 Sess./sem', me:myWkSess, them:fWkSess, win: myWkSess<=fWkSess }, // moins = mieux
+    ];
+
+    const row = document.createElement('div'); row.className='fc-row';
+    row.innerHTML = `<div class="fc-row-header">
+      <span class="fc-friend-name">vs ${friend.username}</span>
+    </div>
+    <div class="fc-metrics">
+      ${metrics.map(m=>`
+        <div class="fc-metric">
+          <div class="fc-metric-label">${m.label}</div>
+          <div class="fc-metric-row">
+            <span class="fc-me ${m.win?'fc-win':'fc-lose'}">${m.me}</span>
+            <span class="fc-vs">vs</span>
+            <span class="fc-them">${m.them}</span>
+          </div>
+        </div>`).join('')}
+    </div>`;
+    list.appendChild(row);
+  });
+}
+
+// ══════════════════════════════════════════════════════════════════════
+// CHALLENGES
+// ══════════════════════════════════════════════════════════════════════
+let myChallenges = [];
+
+async function loadChallenges() {
+  try {
+    const r = await fetch(`${API}/challenges/mine`, { headers: auth() });
+    if (r.ok) myChallenges = await r.json();
+  } catch {}
+}
+
+function renderChallenges() {
+  const el = $('challengesList');
+  const noMsg = $('noChallengesMsg');
+  const badge = $('challengeBadge');
+  el.innerHTML='';
+
+  const pending = myChallenges.filter(c => c.status==='pending' && c.to===userId);
+  if (pending.length) { badge.style.display='inline'; badge.textContent=pending.length; }
+  else badge.style.display='none';
+
+  const relevant = myChallenges.filter(c => c.status!=='finished' || 
+    (Date.now()-new Date(c.date).getTime()) < 7*86400000);
+
+  if (!relevant.length) { noMsg.style.display='block'; return; }
+  noMsg.style.display='none';
+
+  relevant.forEach(c => {
+    const isFrom   = c.from === userId;
+    const otherId  = isFrom ? c.to : c.from;
+    const otherUser = allUsers.find(u=>u.userId===otherId);
+    const otherName = otherUser?.username || '???';
+
+    const item = document.createElement('div');
+    item.className = `challenge-item ${c.status}`;
+
+    let statusBadge='', btns='', streaks='';
+    if (c.status==='pending') {
+      if (c.to===userId) {
+        statusBadge='⏳ En attente de ta réponse';
+        btns=`<button class="ch-btn accept" data-id="${c._id}">Accepter</button>
+              <button class="ch-btn decline" data-id="${c._id}">Refuser</button>`;
+      } else {
+        statusBadge='⏳ En attente de sa réponse';
+        btns=`<button class="ch-btn abandon" data-id="${c._id}">Annuler</button>`;
+      }
+    } else if (c.status==='active') {
+      const myStreak  = sessionsUser.length ? Math.floor((Date.now()-Math.max(...sessionsUser.map(s=>new Date(s.date).getTime())))/86400000) : 0;
+      const theirSess = sessionsTt.filter(s=>s.userId===otherId);
+      const theirStreak = theirSess.length ? Math.floor((Date.now()-Math.max(...theirSess.map(s=>new Date(s.date).getTime())))/86400000) : 0;
+      statusBadge='🏁 En cours';
+      streaks=`<div class="ch-streaks"><span class="ch-s-me">🔥${myStreak}j</span><span class="ch-s-sep">vs</span><span class="ch-s-them">${theirStreak}j</span></div>`;
+      btns=`<button class="ch-btn abandon" data-id="${c._id}">Abandonner</button>`;
+    } else {
+      statusBadge = c.winner===userId ? '🏆 Tu as gagné !' : '💀 Tu as perdu';
+    }
+
+    item.innerHTML=`<div class="ch-info">
+      <div class="ch-title">⚔️ vs ${otherName}</div>
+      <div class="ch-sub">${statusBadge}</div>
+    </div>
+    ${streaks}
+    <div class="ch-btns">${btns}</div>`;
+
+    // Event listeners boutons
+    item.querySelectorAll('.ch-btn.accept').forEach(btn=>btn.addEventListener('click',()=>respondChallenge(btn.dataset.id,'accept')));
+    item.querySelectorAll('.ch-btn.decline').forEach(btn=>btn.addEventListener('click',()=>respondChallenge(btn.dataset.id,'decline')));
+    item.querySelectorAll('.ch-btn.abandon').forEach(btn=>btn.addEventListener('click',()=>abandonChallenge(btn.dataset.id)));
+
+    el.appendChild(item);
+  });
+}
+
+async function respondChallenge(id, action) {
+  const url    = action==='accept' ? `${API}/challenges/${id}/accept` : `${API}/challenges/${id}`;
+  const method = action==='accept' ? 'POST' : 'DELETE';
+  const r = await fetch(url, { method, headers: auth() });
+  if (r.ok) { await loadChallenges(); renderChallenges(); }
+}
+
+async function abandonChallenge(id) {
+  const r = await fetch(`${API}/challenges/${id}`, { method:'DELETE', headers: auth() });
+  if (r.ok) { await loadChallenges(); renderChallenges(); }
+}
+
+// ══════════════════════════════════════════════════════════════════════
+// RÉACTIONS SUR SESSIONS
+// ══════════════════════════════════════════════════════════════════════
+const REACTION_EMOJIS = ['😂','💪','😬','🫠','🏆','😮','🔥','💀','🤡','👏'];
+let reactionsCache = {}; // sessionId → [{fromUserId, emoji}]
+
+async function loadReactionsForSessions(sessionIds) {
+  if (!sessionIds.length) return;
+  try {
+    const r = await fetch(`${API}/reactions/bulk`, {
+      method:'POST', headers:{'Content-Type':'application/json',...auth()},
+      body: JSON.stringify({ sessionIds })
+    });
+    if (r.ok) {
+      const data = await r.json();
+      // Grouper par sessionId
+      data.forEach(rx => {
+        if (!reactionsCache[rx.sessionId]) reactionsCache[rx.sessionId]=[];
+        reactionsCache[rx.sessionId].push(rx);
+      });
+    }
+  } catch {}
+}
+
+function buildReactionsHTML(sessionId, isOwnSession) {
+  // Retourne un wrapper DOM avec les bulles de réaction
+  const wrap = document.createElement('div');
+  wrap.className='tl-reactions-wrap';
+
+  const row = document.createElement('div');
+  row.className='tl-reactions';
+  row.dataset.sid=sessionId;
+  wrap.appendChild(row);
+
+  refreshReactionRow(row, sessionId, isOwnSession);
+  return wrap;
+}
+
+function refreshReactionRow(row, sessionId, isOwnSession) {
+  row.innerHTML='';
+  const rxs = reactionsCache[sessionId] || [];
+
+  // Grouper par emoji
+  const groups = {};
+  rxs.forEach(rx => {
+    if (!groups[rx.emoji]) groups[rx.emoji]={ count:0, mine:false };
+    groups[rx.emoji].count++;
+    if (rx.fromUserId===userId) groups[rx.emoji].mine=true;
+  });
+
+  Object.entries(groups).forEach(([emoji, {count, mine}]) => {
+    const bub = document.createElement('div');
+    bub.className='reaction-bubble'+(mine?' mine':'');
+    bub.innerHTML=`${emoji}<span class="r-count">${count}</span>`;
+    bub.addEventListener('click', async () => {
+      if (mine) {
+        await fetch(`${API}/reactions/${sessionId}`, { method:'DELETE', headers:auth() });
+        reactionsCache[sessionId]=(reactionsCache[sessionId]||[]).filter(r=>r.fromUserId!==userId);
+      } else {
+        const res = await fetch(`${API}/reactions/${sessionId}`, {
+          method:'POST', headers:{'Content-Type':'application/json',...auth()},
+          body: JSON.stringify({emoji})
+        });
+        if (res.ok) {
+          reactionsCache[sessionId]=(reactionsCache[sessionId]||[]).filter(r=>r.fromUserId!==userId);
+          reactionsCache[sessionId].push({sessionId, fromUserId:userId, emoji});
+        }
+      }
+      refreshReactionRow(row, sessionId, isOwnSession);
+    });
+    row.appendChild(bub);
+  });
+
+  // Bouton + pour ajouter une réaction (seulement sur sessions des amis ou les siennes)
+  const addBtn = document.createElement('div');
+  addBtn.className='reaction-add-btn';
+  addBtn.textContent='+';
+
+  const picker = document.createElement('div');
+  picker.className='reaction-picker';
+  REACTION_EMOJIS.forEach(em => {
+    const span = document.createElement('span');
+    span.className='rp-emoji'; span.textContent=em;
+    span.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      picker.classList.remove('open');
+      const res = await fetch(`${API}/reactions/${sessionId}`, {
+        method:'POST', headers:{'Content-Type':'application/json',...auth()},
+        body: JSON.stringify({emoji:em})
+      });
+      if (res.ok) {
+        reactionsCache[sessionId]=(reactionsCache[sessionId]||[]).filter(r=>r.fromUserId!==userId);
+        reactionsCache[sessionId].push({sessionId, fromUserId:userId, emoji:em});
+        refreshReactionRow(row, sessionId, isOwnSession);
+      }
+    });
+    picker.appendChild(span);
+  });
+
+  addBtn.addEventListener('click', e => {
+    e.stopPropagation();
+    picker.classList.toggle('open');
+  });
+  document.addEventListener('click', () => picker.classList.remove('open'), { once:true });
+
+  row.appendChild(addBtn);
+  row.appendChild(picker);
+}
+
+// ══════════════════════════════════════════════════════════════════════
+// MISE À JOUR DE renderTimeline POUR INCLURE LES RÉACTIONS
+// ══════════════════════════════════════════════════════════════════════
+async function renderTimelineWithReactions(filter='all') {
+  const el=$('timelineList'); el.innerHTML='';
+  let s=[...sessionsUser].sort((a,b)=>new Date(b.date)-new Date(a.date));
+  if(filter!=='all'){const cut=Date.now()-parseInt(filter)*86400000;s=s.filter(x=>new Date(x.date).getTime()>cut);}
+
+  if(!s.length){el.innerHTML='<p style="color:var(--muted);text-align:center;padding:2rem;font-weight:700">Aucune session ici.</p>';}
+  else {
+    // Charger les réactions en bulk
+    const ids = s.map(x=>x._id).filter(Boolean);
+    await loadReactionsForSessions(ids);
+
+    let last='';
+    s.forEach((x,i)=>{
+      const lbl=dateLabel(x.date);
+      if(lbl!==last){const h=document.createElement('div');h.className='tl-date-head';h.textContent=lbl;el.appendChild(h);last=lbl;}
+      const dur=x.duration?msToR(x.duration):null;
+      const geo=x.city?`<span>📍 ${x.city}</span>`:(x.lat!=null?'<span>📍 Géolocalisée</span>':'');
+      const entry=document.createElement('div');entry.className='tl-entry';
+      entry.innerHTML=`<div class="tl-gutter"><div class="tl-pip"></div>${i<s.length-1?'<div class="tl-line"></div>':''}</div>
+        <div class="tl-card" id="tlcard-${x._id}">
+          <div class="tl-top"><span class="tl-stars">${starsStr(x.rating)}</span><span class="tl-time">${new Date(x.date).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}</span></div>
+          <div class="tl-meta">${dur?`<span>⏱ ${dur}</span>`:''}${geo}</div>
+          ${x.com?.trim()?`<div class="tl-com">${x.com}</div>`:''}
+        </div>`;
+      el.appendChild(entry);
+
+      // Ajouter les réactions sous la card
+      const card = entry.querySelector('.tl-card');
+      if (x._id) card.appendChild(buildReactionsHTML(x._id, true));
+    });
+  }
+
+  // Cartes Leaflet
+  requestAnimationFrame(()=>{
+    mapWorld=buildMap('worldMap',sessionsTt);
+    mapStats=buildMap('statsMap',sessionsUser);
+  });
+}
+
+// ══════════════════════════════════════════════════════════════════════
+// PWA — SERVICE WORKER + NOTIFICATIONS
+// ══════════════════════════════════════════════════════════════════════
+function initPWA() {
+  if (!('serviceWorker' in navigator)) return;
+  navigator.serviceWorker.register('/service-worker.js').then(reg => {
+    console.log('SW enregistré:', reg.scope);
+    // Montrer la bannière de notification si pas encore demandé
+    if (Notification.permission === 'default' && !localStorage.getItem('notifDismissed')) {
+      setTimeout(() => $('notifBanner').classList.add('show'), 3000);
+    } else if (Notification.permission === 'granted') {
+      scheduleNotifReminder(reg);
+    }
+  }).catch(err => console.warn('SW échec:', err));
+}
+
+async function enableNotifications() {
+  $('notifBanner').classList.remove('show');
+  const perm = await Notification.requestPermission();
+  if (perm === 'granted') {
+    const reg = await navigator.serviceWorker.ready;
+    scheduleNotifReminder(reg);
+  }
+}
+
+function dismissNotifBanner() {
+  $('notifBanner').classList.remove('show');
+  localStorage.setItem('notifDismissed','1');
+}
+
+function scheduleNotifReminder(reg) {
+  // Si pas de session depuis plus de 3 jours → rappel dans 1 minute (test)
+  // En production, calculer le vrai délai
+  if (!sessionsUser.length) return;
+  const lastTs = Math.max(...sessionsUser.map(s=>new Date(s.date).getTime()));
+  const daysSince = Math.floor((Date.now()-lastTs)/86400000);
+  if (daysSince >= 3) {
+    reg.active?.postMessage({
+      type: 'schedule',
+      delay: 60000, // 1 min après chargement pour démo — à ajuster
+      title: 'GoonTracker 🍆',
+      body: `${daysSince} jours sans incident ! Continue comme ça 💪`
+    });
+  }
+}
+
+// ══════════════════════════════════════════════════════════════════════
+// REMPLACEMENT DU renderTimeline ORIGINAL PAR LA VERSION AVEC RÉACTIONS
+// + CHARGEMENT DES CHALLENGES DANS loadAll
+// ══════════════════════════════════════════════════════════════════════
+// Override renderTimeline pour utiliser la version avec réactions
+const _origRenderTimeline = renderTimeline;
+// On réaffecte renderTimeline pour pointer vers la version enrichie
+window.renderTimeline = function(filter='all') {
+  renderTimelineWithReactions(filter);
+};
+
+// Patch loadAll pour charger aussi les challenges
+const _origLoadAll = loadAll;
+window.loadAll = async function() {
+  await _origLoadAll();
+  await loadChallenges();
+};
+
+// Patch showApp pour init PWA
+const _origShowApp = showApp;
+window.showApp = async function() {
+  await _origShowApp();
+  initPWA();
+};
+
+// Réattacher les filtres timeline à la nouvelle version
+document.querySelectorAll('.tf').forEach(b=>b.addEventListener('click',()=>{
+  document.querySelectorAll('.tf').forEach(x=>x.classList.remove('active'));
+  b.classList.add('active');
+  renderTimelineWithReactions(b.dataset.f);
+}));

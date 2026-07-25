@@ -4,6 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>🍆 GoonTracker</title>
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#8b5cf6">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&family=Nunito+Sans:wght@400;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
@@ -168,6 +170,17 @@
         <div class="card"><div class="card-section-title">📈 Évolution 7j</div><div id="evoList" class="evo-list"></div></div>
         <div class="card"><div class="card-section-title">🎯 Stats bizarres</div><div class="weird-grid" id="weirdGrid"></div></div>
         <div class="card span2"><div class="card-section-title">🏅 Succès</div><div class="ach-grid" id="achGrid"></div></div>
+        <div class="card span2">
+          <div class="card-section-title">📉 Évolution sur 6 mois — sessions par semaine</div>
+          <div class="chart-wrap">
+            <svg id="evolutionChart" class="evolution-svg" preserveAspectRatio="none"></svg>
+            <div class="chart-x-labels" id="chartXLabels"></div>
+          </div>
+          <div class="chart-legend">
+            <span class="cl-dot" style="background:var(--purple)"></span> Sessions/semaine
+            <span class="cl-dot" style="background:var(--green);margin-left:.8rem"></span> Moyenne mobile
+          </div>
+        </div>
         <div class="card span2"><div class="card-section-title">📆 Répartition Lun → Dim</div><div class="day-chart" id="dayChart"></div></div>
       </div>
     </div>
@@ -219,8 +232,6 @@
             <div class="mps"><div class="mps-v" id="mpAbsti">—</div><div class="mps-l">record j.</div></div>
           </div>
           <textarea id="avTextarea" class="av-textarea" placeholder="📝 Tes notes secrètes..."></textarea>
-
-          <!-- Bouton partage / invitation -->
           <div class="share-section">
             <div class="share-label">🔗 Inviter un ami</div>
             <div class="share-code-row">
@@ -249,6 +260,21 @@
         <p class="af-result" id="addFriendResult"></p>
       </div>
 
+      <!-- Comparaison avec les amis -->
+      <div class="card" id="friendCompareCard" style="display:none">
+        <div class="card-section-title">⚔️ Toi vs tes amis</div>
+        <div id="friendCompareList" class="friend-compare-list"></div>
+      </div>
+
+      <!-- Challenges actifs -->
+      <div class="card" id="challengesCard">
+        <div class="card-section-title">🏁 Challenges
+          <span class="sn-badge" id="challengeBadge" style="display:none"></span>
+        </div>
+        <div id="challengesList" class="challenges-list"></div>
+        <p class="af-hint" id="noChallengesMsg">Aucun challenge en cours. Défie un ami depuis son profil !</p>
+      </div>
+
       <!-- Liste des amis -->
       <div class="card card-white agents-card">
         <div class="card-section-title">👥 Mes amis <span id="friendCount" style="color:var(--muted);font-weight:600;font-size:.85rem"></span></div>
@@ -270,7 +296,10 @@
           </div>
           <div class="pm-hm-title">Activité récente</div>
           <div id="pmHeatmap" class="heatmap-daily"></div>
-          <button class="btn-remove-friend" id="removeFriendBtn">🗑 Retirer cet ami</button>
+          <div class="pm-action-btns">
+            <button class="btn-challenge" id="challengeFriendBtn">⚔️ Lancer un challenge</button>
+            <button class="btn-remove-friend" id="removeFriendBtn">🗑 Retirer</button>
+          </div>
         </div>
         <div class="pmodal-overlay" onclick="closeModal()"></div>
       </div>
@@ -324,6 +353,14 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<!-- Bannière permission notifications -->
+<div class="notif-banner" id="notifBanner">
+  🔔 Activer les rappels GoonTracker ?
+  <div class="notif-banner-btns">
+    <button class="nb-btn ok" onclick="enableNotifications()">Oui !</button>
+    <button class="nb-btn no" onclick="dismissNotifBanner()">Non merci</button>
+  </div>
+</div>
 <script src="app.js"></script>
 </body>
 </html>
